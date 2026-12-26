@@ -23,6 +23,17 @@ type ruleInteraction struct {
 func TestRuleInteractions(t *testing.T) {
 	cases := []ruleInteraction{
 		{
+			name: "blank line before a function doc comment",
+			before: `func first() {}
+// Second does more work.
+func Second() {}`,
+			after: `func first() {}
+
+// Second does more work.
+func Second() {}`,
+			want: []string{"missing blank line between function declarations"},
+		},
+		{
 			name: "grouping takes precedence over function literal spacing",
 			before: `func example() {
 	first := 0

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sort"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -57,11 +58,14 @@ func checkFunctionDeclarationSpacing(pass *analysis.Pass, file *ast.File) {
 		previous, previousOK := file.Decls[index-1].(*ast.FuncDecl)
 		current, currentOK := file.Decls[index].(*ast.FuncDecl)
 
-		if !previousOK || !currentOK || hasSeparationLine(pass, file, previous.End(), current.Pos()) {
+		if !previousOK || !currentOK {
 			continue
 		}
 
-		pass.Reportf(current.Pos(), "missing blank line between function declarations")
+		position := spacingPosition(pass, file, previous, current)
+		if position.IsValid() {
+			pass.Reportf(position, "missing blank line between function declarations")
+		}
 	}
 }
 
@@ -70,16 +74,17 @@ func checkSpacing(pass *analysis.Pass, file *ast.File, statements []ast.Stmt) {
 		previous := statements[index-1]
 		current := statements[index]
 
-		if isSimpleErrorCheck(pass, previous, current) && hasBlankLine(pass, file, previous.End(), current.Pos()) {
+		position := spacingPosition(pass, file, previous, current)
+		if position.IsValid() {
+			reason := statementSpacingReason(pass, file, statements, index)
+			if reason != "" {
+				pass.Reportf(position, "missing blank line %s", reason)
+			}
+		} else if isSimpleErrorCheck(pass, previous, current) {
 			pass.Reportf(current.Pos(), "blank line before simple error check")
 		}
 
-		reason := statementSpacingReason(pass, statements, index)
-		if reason != "" {
-			pass.Reportf(current.Pos(), "missing blank line %s", reason)
-		}
-
-		checkIntroductionBoundary(pass, statements, index)
+		checkIntroductionBoundary(pass, file, statements, index, position.IsValid())
 	}
 }
 
@@ -139,61 +144,57 @@ func isNilExpression(expression ast.Expr) bool {
 	return ok && identifier.Name == "nil"
 }
 
-func hasBlankLine(pass *analysis.Pass, file *ast.File, previousEnd, currentStart token.Pos) bool {
-	previousLine := pass.Fset.Position(previousEnd).Line
-	currentLine := pass.Fset.Position(currentStart).Line
+// spacingPosition returns the insertion point before any leading comments,
+// or token.NoPos if a blank line already separates the nodes.
+func spacingPosition(pass *analysis.Pass, file *ast.File, previous, current ast.Node) token.Pos {
+	end := previous.End()
+	start := current.Pos()
 
-	for line := previousLine + 1; line < currentLine; line++ {
-		coveredByComment := false
+	lastLine := pass.Fset.PositionFor(end, false).Line
+	currentLine := pass.Fset.PositionFor(start, false).Line
 
-		for _, comment := range file.Comments {
-			commentStart := pass.Fset.Position(comment.Pos()).Line
-			commentEnd := pass.Fset.Position(comment.End()).Line
-
-			if commentStart <= line && line <= commentEnd {
-				coveredByComment = true
-
-				break
-			}
-		}
-
-		if !coveredByComment {
-			return true
-		}
+	if currentLine <= lastLine+1 {
+		return start
 	}
 
-	return false
-}
+	first := sort.Search(len(file.Comments), func(index int) bool {
+		return file.Comments[index].Pos() >= end
+	})
 
-func hasSeparationLine(pass *analysis.Pass, file *ast.File, previousEnd, currentStart token.Pos) bool {
-	previousLine := pass.Fset.Position(previousEnd).Line
-	currentLine := pass.Fset.Position(currentStart).Line
+	position := start
 
-	if currentLine > previousLine+1 {
-		return true
-	}
-
-	for _, comment := range file.Comments {
-		commentLine := pass.Fset.Position(comment.Pos()).Line
-		if previousLine < commentLine && commentLine < currentLine {
-			return true
+	for _, group := range file.Comments[first:] {
+		if group.Pos() >= start {
+			break
 		}
+
+		line := pass.Fset.PositionFor(group.Pos(), false).Line
+		if line > lastLine+1 {
+			return token.NoPos
+		}
+
+		// Leave trailing comments on the preceding line.
+		if line > lastLine && position == start {
+			position = group.Pos()
+		}
+
+		lastLine = pass.Fset.PositionFor(group.End(), false).Line
 	}
 
-	return false
+	if currentLine > lastLine+1 {
+		return token.NoPos
+	}
+
+	return position
 }
 
 // statementSpacingReason selects one diagnostic for the boundary. Feeder
 // lookbacks consult the same decision so they cannot report it a second time.
-func statementSpacingReason(pass *analysis.Pass, statements []ast.Stmt, index int) string {
+func statementSpacingReason(pass *analysis.Pass, file *ast.File, statements []ast.Stmt, index int) string {
 	previous := statements[index-1]
 	next := statements[index]
 
-	previousEnd := pass.Fset.Position(previous.End()).Line
-	nextStart := pass.Fset.Position(next.Pos()).Line
-
-	// A comment line between the statements counts as separation.
-	if nextStart > previousEnd+1 || canGroupVarStatements(pass, previous, next) {
+	if canGroupVarStatements(pass, previous, next) {
 		return ""
 	}
 
@@ -204,6 +205,8 @@ func statementSpacingReason(pass *analysis.Pass, statements []ast.Stmt, index in
 	if containsFunctionLiteral(next) {
 		return "before function literal"
 	}
+
+	previousEnd := pass.Fset.Position(previous.End()).Line
 
 	if isControlFlow(previous) && (!isIf(previous) || previousEnd > pass.Fset.Position(previous.Pos()).Line) {
 		return "after control-flow block"
@@ -217,7 +220,7 @@ func statementSpacingReason(pass *analysis.Pass, statements []ast.Stmt, index in
 		return "before var declaration"
 	}
 
-	mutexBoundary := mutexSpacingBoundary(pass, statements, index)
+	mutexBoundary := mutexSpacingBoundary(pass, file, statements, index)
 	if mutexBoundary != "" {
 		return mutexBoundary
 	}
@@ -245,7 +248,7 @@ func statementSpacingReason(pass *analysis.Pass, statements []ast.Stmt, index in
 			return "before error check with multiline assignment"
 		}
 
-		introductionStart := introductionGroupStart(pass, statements, index)
+		introductionStart := introductionGroupStart(pass, file, statements, index)
 		if index-introductionStart > 1 {
 			return "before control-flow block: multiple statements feed its condition"
 		}
@@ -286,37 +289,33 @@ func checkConditionFunctionLiterals(pass *analysis.Pass, condition ast.Expr) {
 	})
 }
 
-func checkIntroductionBoundary(pass *analysis.Pass, statements []ast.Stmt, index int) {
+func checkIntroductionBoundary(pass *analysis.Pass, file *ast.File, statements []ast.Stmt, index int, adjacent bool) {
 	if !isIf(statements[index]) {
 		return
 	}
 
-	introductionStart := introductionGroupStart(pass, statements, index)
+	introductionStart := introductionGroupStart(pass, file, statements, index)
 	if introductionStart == index || introductionStart == 0 {
 		return
 	}
 
 	introductionCount := index - introductionStart
-	previousEnd := pass.Fset.Position(statements[index-1].End()).Line
-	nextStart := pass.Fset.Position(statements[index].Pos()).Line
 
 	// An isolated feeder separated from its if need not start a new section.
-	if introductionCount == 1 && nextStart > previousEnd+1 {
+	if introductionCount == 1 && !adjacent {
 		return
 	}
 
 	beforeIntroduction := statements[introductionStart-1]
 	firstIntroduction := statements[introductionStart]
 
-	beforeIntroductionEnd := pass.Fset.Position(beforeIntroduction.End()).Line
-	firstIntroductionStart := pass.Fset.Position(firstIntroduction.Pos()).Line
-
-	if firstIntroductionStart > beforeIntroductionEnd+1 {
+	position := spacingPosition(pass, file, beforeIntroduction, firstIntroduction)
+	if !position.IsValid() {
 		return
 	}
 
 	// Ordinary boundary rules take precedence over feeder-specific spacing.
-	if statementSpacingReason(pass, statements, introductionStart) != "" {
+	if statementSpacingReason(pass, file, statements, introductionStart) != "" {
 		return
 	}
 
@@ -326,15 +325,15 @@ func checkIntroductionBoundary(pass *analysis.Pass, statements []ast.Stmt, index
 	}
 
 	if introductionCount == 1 {
-		pass.Reportf(firstIntroduction.Pos(), "missing blank line before statement feeding control-flow block")
+		pass.Reportf(position, "missing blank line before statement feeding control-flow block")
 
 		return
 	}
 
-	pass.Reportf(firstIntroduction.Pos(), "missing blank line before statements feeding control-flow block")
+	pass.Reportf(position, "missing blank line before statements feeding control-flow block")
 }
 
-func introductionGroupStart(pass *analysis.Pass, statements []ast.Stmt, index int) int {
+func introductionGroupStart(pass *analysis.Pass, file *ast.File, statements []ast.Stmt, index int) int {
 	next := statements[index]
 	start := index - 1
 
@@ -348,10 +347,7 @@ func introductionGroupStart(pass *analysis.Pass, statements []ast.Stmt, index in
 			break
 		}
 
-		candidateEnd := pass.Fset.Position(candidate.End()).Line
-		currentStart := pass.Fset.Position(statements[start].Pos()).Line
-
-		if currentStart > candidateEnd+1 {
+		if !spacingPosition(pass, file, candidate, statements[start]).IsValid() {
 			break
 		}
 

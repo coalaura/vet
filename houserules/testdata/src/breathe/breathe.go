@@ -34,6 +34,36 @@ func commentedSimpleErrorCheck() error {
 	return nil
 }
 
+func consecutiveErrorChecks() error {
+	err := work()
+	if err != nil {
+		return err
+	}
+	// want `missing blank line after control-flow block`
+	// Retry with the updated input.
+	err = work()
+	if err != nil {
+		return err
+	}
+
+	// Keep the comment attached to this assignment.
+	err = work()
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func commentedIntroduction() {
+	work() // Trailing comment.
+	// want `missing blank line before statement feeding control-flow block`
+	value := something()
+	if value > 0 {
+		work()
+	}
+}
+
 func separatedMultilineErrorCheck() error {
 	_, err := multilineThing(
 		1,

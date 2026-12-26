@@ -14,7 +14,7 @@ const (
 	mutexDeferredUnlock
 )
 
-func mutexSpacingBoundary(pass *analysis.Pass, statements []ast.Stmt, index int) string {
+func mutexSpacingBoundary(pass *analysis.Pass, file *ast.File, statements []ast.Stmt, index int) string {
 	previous := mutexOperation(pass, statements[index-1])
 	next := mutexOperation(pass, statements[index])
 
@@ -34,27 +34,27 @@ func mutexSpacingBoundary(pass *analysis.Pass, statements []ast.Stmt, index int)
 		return "after mutex unlock"
 	}
 
-	if previous == mutexLock && index > 1 && adjacentMutexOperation(pass, statements[index-2], statements[index-1], mutexLock) {
+	if previous == mutexLock && index > 1 && adjacentMutexOperation(pass, file, statements[index-2], statements[index-1], mutexLock) {
 		return "after mutex lock group"
 	}
 
-	if next == mutexUnlock && index+1 < len(statements) && adjacentMutexOperation(pass, statements[index+1], statements[index], mutexUnlock) {
+	if next == mutexUnlock && index+1 < len(statements) && adjacentMutexOperation(pass, file, statements[index+1], statements[index], mutexUnlock) {
 		return "before mutex unlock group"
 	}
 
 	return ""
 }
 
-func adjacentMutexOperation(pass *analysis.Pass, candidate, current ast.Stmt, operation int) bool {
+func adjacentMutexOperation(pass *analysis.Pass, file *ast.File, candidate, current ast.Stmt, operation int) bool {
 	if mutexOperation(pass, candidate) != operation {
 		return false
 	}
 
 	if candidate.Pos() < current.Pos() {
-		return pass.Fset.Position(current.Pos()).Line <= pass.Fset.Position(candidate.End()).Line+1
+		return spacingPosition(pass, file, candidate, current).IsValid()
 	}
 
-	return pass.Fset.Position(candidate.Pos()).Line <= pass.Fset.Position(current.End()).Line+1
+	return spacingPosition(pass, file, current, candidate).IsValid()
 }
 
 func mutexOperation(pass *analysis.Pass, statement ast.Stmt) int {

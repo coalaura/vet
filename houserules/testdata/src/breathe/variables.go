@@ -26,11 +26,14 @@ func allowedSeparatedSingleVar() {
 	var _ int
 }
 
-func allowedCommentBoundaries() {
+func commentedVarBoundaries() {
 	work()
-	// Keep the existing comment-as-separation convention.
+	// want `missing blank line before var declaration`
 	var buffer [12]byte
-	// This separates the declaration from its use too.
+	/* want `missing blank line after var declaration` */
+	/* A blank line inside a comment
+
+	does not separate statements. */
 	_ = buffer
 }
 

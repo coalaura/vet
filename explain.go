@@ -162,11 +162,11 @@ var houseRulesExplainPage = explainPage{
 
 var breatheExplainPage = explainPage{
 	name:        "Breathe",
-	description: "Blank lines or intervening comment lines separate declarations, setup, control flow, function literals, returns, branches, var declarations and mutex sections. Simple error checks are kept directly attached to the assignment producing the error. Each statement boundary gets one prioritized spacing diagnostic; ordinary section boundaries take precedence over feeder-specific spacing.",
+	description: "Blank lines separate declarations, setup, control flow, function literals, returns, branches, var declarations and mutex sections. Place the blank line before any leading comments. Simple error checks are kept directly attached to the assignment producing the error. Each statement boundary gets one prioritized spacing diagnostic; ordinary section boundaries take precedence over feeder-specific spacing.",
 	sections: []explainSection{
 		{
 			title:       "Between Functions And Methods",
-			description: "Separate consecutive function declarations, including methods, with a blank or comment line.",
+			description: "Separate consecutive function declarations, including methods, with a blank line.",
 			bad: code(
 				"func first() {}",
 				"func second() {}",

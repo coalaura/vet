@@ -84,11 +84,12 @@ func separatedLocksAreNotAGroup(first, second *sync.Mutex) {
 	first.Unlock()
 }
 
-func commentSeparatedLocks(first, second *sync.Mutex) {
+func commentedLockGroup(first, second *sync.Mutex) {
 	first.Lock()
-	// The second lock has its own boundary.
+	// Acquire the inner lock.
 	second.Lock()
-	work()
+	work() // want `missing blank line after mutex lock group`
+	// want `missing blank line before mutex unlock group`
 	second.Unlock()
 	// Release the outer lock.
 	first.Unlock()
