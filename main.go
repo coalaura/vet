@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/urfave/cli/v3"
+	"honnef.co/go/tools/analysis/lint"
 	"honnef.co/go/tools/lintcmd"
 	"honnef.co/go/tools/quickfix"
 	"honnef.co/go/tools/simple"
@@ -33,6 +34,7 @@ import (
 	"github.com/polyfloyd/go-errorlint/errorlint"
 	"github.com/timakin/bodyclose/passes/bodyclose"
 
+	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/atomicalign"
 	"golang.org/x/tools/go/analysis/passes/deepequalerrors"
 	"golang.org/x/tools/go/analysis/passes/modernize"
@@ -482,6 +484,15 @@ func newLintCommand() *lintcmd.Command {
 
 	// Modern Go patterns
 	cmd.AddBareAnalyzers(modernize.Suite...)
+	cmd.AddBareAnalyzers(modernize.FmtAppendfAnalyzer)
+
+	// These modernizations can change slice nilness, JSON behavior or benchmark results.
+	cmd.AddAnalyzers(
+		optionalAnalyzer(modernize.AppendClippedAnalyzer),
+		optionalAnalyzer(modernize.BLoopAnalyzer),
+		optionalAnalyzer(modernize.OmitZeroAnalyzer),
+		optionalAnalyzer(modernize.SlicesDeleteAnalyzer),
+	)
 
 	// Error handling correctness
 	cmd.AddBareAnalyzers(
@@ -505,6 +516,20 @@ func newLintCommand() *lintcmd.Command {
 	)
 
 	return cmd
+}
+
+func optionalAnalyzer(analyzer *analysis.Analyzer) *lint.Analyzer {
+	title, text, _ := strings.Cut(analyzer.Doc, "\n\n")
+
+	return &lint.Analyzer{
+		Analyzer: analyzer,
+		Doc: &lint.RawDocumentation{
+			Title:      title,
+			Text:       text,
+			Severity:   lint.SeverityWarning,
+			NonDefault: true,
+		},
+	}
 }
 
 func forceFormat(rawArgs []string, format string) []string {
