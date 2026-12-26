@@ -288,8 +288,8 @@ var breatheExplainPage = explainPage{
 			),
 		},
 		{
-			title:       "After Multiline Struct Literals And Calls",
-			description: "Leave a blank line after a statement containing a multiline struct literal or function call, even when the next if or return uses its result. No blank line is needed at the end of a block or case.",
+			title:       "After Multiline Struct Literals, Map Literals And Calls",
+			description: "Leave a blank line after a statement containing a multiline struct literal, map literal or function call, even when the next if or return uses its result. No blank line is needed at the end of a block or case.",
 			bad: code(
 				"current := account{",
 				"\tID: id,",

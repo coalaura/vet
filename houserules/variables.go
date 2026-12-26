@@ -37,7 +37,7 @@ func canGroupVarStatements(pass *analysis.Pass, previous, next ast.Stmt) bool {
 		return false
 	}
 
-	// A multiline struct literal or call requires separation even between declarations.
+	// Multiline struct literals, map literals and calls require separation even between declarations.
 	return !isMultiline(pass, previous) || multilineSpacingReason(pass, previous) == ""
 }
 

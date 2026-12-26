@@ -2,6 +2,13 @@ package breathe
 
 import "fmt"
 
+type dict map[string]any
+
+type restoreMedia struct {
+	erase    dict
+	recovery dict
+}
+
 func multilineStruct() {
 	current := request{
 		Package:   "example",
@@ -17,6 +24,15 @@ func multilineStructBeforeReturn() *request {
 		Package: "example",
 	}
 	return current // want `missing blank line after multiline struct literal`
+}
+
+func multilineMap(media *restoreMedia) {
+	media.erase["Manifest"] = dict{
+		"A": dict{"Info": dict{"IsEarlyAccessFirmware": true}},
+		"B": dict{"Info": dict{"IsFUDFirmware": true}},
+	}
+	media.recovery["Manifest"] = dict{"R": dict{"Info": dict{"IsFUDFirmware": true}}} // want `missing blank line after multiline map literal`
+	work()
 }
 
 func multilineCall(files map[string][]byte, version string) {

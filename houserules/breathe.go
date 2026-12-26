@@ -11,7 +11,7 @@ import (
 
 var Breathe = &analysis.Analyzer{
 	Name: "breathe",
-	Doc:  "reports spacing violations around declarations, error checks, control flow, function literals, multiline struct literals and calls, returns, branches and mutex operations",
+	Doc:  "reports spacing violations around declarations, error checks, control flow, function literals, multiline struct and map literals, multiline calls, returns, branches and mutex operations",
 	Run:  runBreathe,
 }
 
@@ -286,8 +286,11 @@ func multilineSpacingReason(pass *analysis.Pass, statement ast.Stmt) string {
 				return true
 			}
 
-			if _, ok := literalType.Underlying().(*types.Struct); ok {
+			switch literalType.Underlying().(type) {
+			case *types.Struct:
 				reason = "after multiline struct literal"
+			case *types.Map:
+				reason = "after multiline map literal"
 			}
 		}
 
