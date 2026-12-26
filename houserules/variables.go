@@ -33,7 +33,12 @@ func canGroupVarStatements(pass *analysis.Pass, previous, next ast.Stmt) bool {
 		return false
 	}
 
-	return isGroupableVarStatement(pass, previous) && isGroupableVarStatement(pass, next)
+	if !isGroupableVarStatement(pass, previous) || !isGroupableVarStatement(pass, next) {
+		return false
+	}
+
+	// A multiline struct literal or call requires separation even between declarations.
+	return !isMultiline(pass, previous) || multilineSpacingReason(pass, previous) == ""
 }
 
 func isGroupableVarStatement(pass *analysis.Pass, statement ast.Stmt) bool {

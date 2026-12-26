@@ -11,7 +11,7 @@ import (
 
 var Breathe = &analysis.Analyzer{
 	Name: "breathe",
-	Doc:  "reports spacing violations around declarations, error checks, control flow, function literals, returns, branches, var declarations and mutex operations",
+	Doc:  "reports spacing violations around declarations, error checks, control flow, function literals, multiline struct literals and calls, returns, branches and mutex operations",
 	Run:  runBreathe,
 }
 
@@ -89,14 +89,11 @@ func checkSpacing(pass *analysis.Pass, file *ast.File, statements []ast.Stmt) {
 }
 
 func isSimpleErrorCheck(pass *analysis.Pass, previous, next ast.Stmt) bool {
-	if !isErrorCheck(pass, previous, next) {
-		return false
-	}
+	return isErrorCheck(pass, previous, next) && !isMultiline(pass, previous)
+}
 
-	previousStart := pass.Fset.Position(previous.Pos()).Line
-	previousEnd := pass.Fset.Position(previous.End()).Line
-
-	return previousStart == previousEnd
+func isMultiline(pass *analysis.Pass, node ast.Node) bool {
+	return pass.Fset.PositionFor(node.Pos(), false).Line < pass.Fset.PositionFor(node.End(), false).Line
 }
 
 func isErrorCheck(pass *analysis.Pass, previous, next ast.Stmt) bool {
@@ -206,9 +203,9 @@ func statementSpacingReason(pass *analysis.Pass, file *ast.File, statements []as
 		return "before function literal"
 	}
 
-	previousEnd := pass.Fset.Position(previous.End()).Line
+	multiline := isMultiline(pass, previous)
 
-	if isControlFlow(previous) && (!isIf(previous) || previousEnd > pass.Fset.Position(previous.Pos()).Line) {
+	if isControlFlow(previous) && (!isIf(previous) || multiline) {
 		return "after control-flow block"
 	}
 
@@ -244,7 +241,7 @@ func statementSpacingReason(pass *analysis.Pass, file *ast.File, statements []as
 			return "before control-flow block: only a statement feeding its condition may sit directly above"
 		}
 
-		if isErrorCheck(pass, previous, next) && previousEnd > pass.Fset.Position(previous.Pos()).Line {
+		if multiline && isErrorCheck(pass, previous, next) {
 			return "before error check with multiline assignment"
 		}
 
@@ -254,7 +251,50 @@ func statementSpacingReason(pass *analysis.Pass, file *ast.File, statements []as
 		}
 	}
 
+	if multiline {
+		return multilineSpacingReason(pass, previous)
+	}
+
 	return ""
+}
+
+func multilineSpacingReason(pass *analysis.Pass, statement ast.Stmt) string {
+	statement = unlabel(statement)
+
+	var reason string
+
+	ast.Inspect(statement, func(current ast.Node) bool {
+		if reason != "" {
+			return false
+		}
+
+		switch node := current.(type) {
+		case ast.Stmt:
+			return node == statement
+		case *ast.CallExpr:
+			// A conversion can wrap a multiline call, so inspect its argument.
+			if isMultiline(pass, node) && !pass.TypesInfo.Types[unparen(node.Fun)].IsType() {
+				reason = "after multiline function call"
+			}
+		case *ast.CompositeLit:
+			if !isMultiline(pass, node) {
+				return false
+			}
+
+			literalType := pass.TypesInfo.TypeOf(node)
+			if literalType == nil {
+				return true
+			}
+
+			if _, ok := literalType.Underlying().(*types.Struct); ok {
+				reason = "after multiline struct literal"
+			}
+		}
+
+		return reason == ""
+	})
+
+	return reason
 }
 
 func checkFunctionBody(pass *analysis.Pass, body *ast.BlockStmt, position token.Pos) {

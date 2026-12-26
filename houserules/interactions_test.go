@@ -23,6 +23,29 @@ type ruleInteraction struct {
 func TestRuleInteractions(t *testing.T) {
 	cases := []ruleInteraction{
 		{
+			name: "multiline initializer ends a declaration group",
+			before: `func example() {
+	var first = make(
+		[]int, 2,
+	)
+	var second int
+
+	_ = first
+	_ = second
+}`,
+			after: `func example() {
+	var first = make(
+		[]int, 2,
+	)
+
+	var second int
+
+	_ = first
+	_ = second
+}`,
+			want: []string{"missing blank line after var declaration"},
+		},
+		{
 			name: "blank line before a function doc comment",
 			before: `func first() {}
 // Second does more work.
@@ -139,6 +162,7 @@ func checkRuleSnippet(t *testing.T, source string, want []string) {
 		Uses:       make(map[*ast.Ident]types.Object),
 		Selections: make(map[*ast.SelectorExpr]*types.Selection),
 	}
+
 	configuration := types.Config{}
 	files := []*ast.File{file}
 

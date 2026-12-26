@@ -141,6 +141,7 @@ func TestApplySuggestedFixes(t *testing.T) {
 			},
 		},
 	}
+
 	alternativeFix := sarif.Fix{
 		ArtifactChanges: []sarif.ArtifactChange{
 			{
@@ -154,6 +155,7 @@ func TestApplySuggestedFixes(t *testing.T) {
 			},
 		},
 	}
+
 	log := sarif.Log{
 		Runs: []sarif.Run{
 			{
@@ -224,6 +226,7 @@ func TestApplySuggestedFixesSkipsConflicts(t *testing.T) {
 			},
 		},
 	}
+
 	log := sarif.Log{Runs: []sarif.Run{{Results: []sarif.Result{result}}}}
 
 	output, err := json.Marshal(log)
