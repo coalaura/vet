@@ -140,6 +140,16 @@ var houseRulesExplainPage = explainPage{
 			),
 		},
 		{
+			title:       "Struct Fields On Separate Lines",
+			description: "In a struct type declaration, put each field declaration on its own line between the braces. Grouped field names may share a declaration, and empty structs may stay on one line. Fix mode rewrites declarations that do not contain comments.",
+			bad:         "type projection struct{ desktop, canvas image.Rectangle }",
+			good: code(
+				"type projection struct {",
+				"\tdesktop, canvas image.Rectangle",
+				"}",
+			),
+		},
+		{
 			title:       "Group Consecutive Variables",
 			description: "Combine adjacent explicit var declarations and zero-value short declarations into one var block. Preserve explicit var types, initializers and evaluation order, even for non-zero values or runtime calls. Short declarations qualify only when every target is new and every initializer is provably zero, including typed nil conversions. An interface containing a typed nil pointer is not zero.",
 			bad: code(

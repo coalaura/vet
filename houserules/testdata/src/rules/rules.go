@@ -22,7 +22,7 @@ func wrappedFunction(
 func violations(lookup map[string]int) {
 	const width = 0.25 // want `function-local const`
 
-	type local struct{ Name string } // want `function-local type`
+	type local struct{ Name string } // want `function-local type` `struct declaration has fields`
 
 	var payload struct { // want `anonymous struct type`
 		Name string

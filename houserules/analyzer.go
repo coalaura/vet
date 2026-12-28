@@ -52,6 +52,7 @@ func run(pass *analysis.Pass) (any, error) {
 					// A direct TypeSpec names this struct. Nested struct
 					// types remain anonymous and are still reported.
 					declaredStructs[structType] = true
+					checkStructDeclaration(pass, file, structType)
 				}
 			case *ast.IfStmt:
 				if node.Init != nil && !isCommaOK(node.Init) {
