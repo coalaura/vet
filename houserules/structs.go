@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"go/ast"
 	"go/format"
+	"os"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -56,9 +57,15 @@ func structFieldsShareLine(pass *analysis.Pass, fields *ast.FieldList) bool {
 }
 
 func formatStructDeclaration(pass *analysis.Pass, declaration *ast.StructType) ([]byte, error) {
+	// Staticcheck's runner leaves the optional ReadFile callback unset.
+	readFile := pass.ReadFile
+	if readFile == nil {
+		readFile = os.ReadFile
+	}
+
 	file := pass.Fset.File(declaration.Pos())
 
-	source, err := pass.ReadFile(file.Name())
+	source, err := readFile(file.Name())
 	if err != nil {
 		return nil, err
 	}

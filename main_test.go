@@ -116,6 +116,42 @@ func TestApplyAutomaticFixes(t *testing.T) {
 	}
 }
 
+func TestStructDeclarationFix(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := os.WriteFile("go.mod", []byte("module example.com/structs\n\ngo 1.24\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := "package example\n\ntype Record struct{ Number int }\n"
+
+	err = os.WriteFile("example.go", []byte(source), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	output, code, err := executeLint(lintOptions{Checks: "houserules"}, "sarif")
+	if err != nil || code != 0 {
+		t.Fatalf("SARIF export: exit %d, error %v", code, err)
+	}
+
+	fixed, err := applySuggestedFixes(output)
+	if err != nil || fixed != 1 {
+		t.Fatalf("fixed %d, want 1, error %v", fixed, err)
+	}
+
+	updated, err := os.ReadFile("example.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "package example\n\ntype Record struct {\n\tNumber int\n}\n"
+	if string(updated) != want {
+		t.Errorf("updated source:\n%s\nwant:\n%s", updated, want)
+	}
+}
+
 func TestApplySuggestedFixes(t *testing.T) {
 	directory := t.TempDir()
 	t.Chdir(directory)
